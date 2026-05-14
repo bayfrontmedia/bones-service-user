@@ -5,6 +5,7 @@ namespace Bayfront\BonesService\User\Filters;
 use Bayfront\Bones\Abstracts\FilterSubscriber;
 use Bayfront\Bones\Application\Services\Filters\FilterSubscription;
 use Bayfront\Bones\Interfaces\FilterSubscriberInterface;
+use Bayfront\BonesService\User\Exceptions\UserServiceException;
 use Bayfront\BonesService\User\UserService;
 
 class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInterface
@@ -35,102 +36,249 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
      *
      * @param string $body
      * @return string
+     * @throws UserServiceException
      */
     public function addTemplateTags(string $body): string
     {
 
-        // @candoany
+        /*
+         * The following regex parses from the inside out to support nested tags
+         */
 
-        preg_match_all("/@candoany:(.*?)@endcandoany/s", $body, $tags);
+        $body = $this->processCanDoAny($body);
+        $body = $this->processCanDoall($body);
+        return $this->processCan($body);
 
-        if (isset($tags[0]) && is_array($tags[0])) { // If a tag was found
+    }
 
-            foreach ($tags[0] as $tag) { // $tag = Entire block
+    /**
+     * @param string $body
+     * @return string
+     * @throws UserServiceException
+     */
+    private function processCanDoAny(string $body): string
+    {
 
-                $use = explode(':', $tag, 2);
+        $stack = [];
+        $output = '';
+        $offset = 0;
 
-                if (isset($use[1])) { // If valid @can syntax
+        preg_match_all(
+            '/@candoany:[^\n]+\R|@endcandoany/',
+            $body,
+            $matches,
+            PREG_OFFSET_CAPTURE
+        );
 
-                    $can = explode(PHP_EOL, $use[1], 2);
+        foreach ($matches[0] as $match) {
 
-                    if (isset($can[1])) {
+            $token = $match[0];
+            $pos = (int) $match[1];
 
-                        if ($this->userService->hasAnyPermissions(explode('|', $can[0]))) {
-                            $body = str_replace($tag, str_replace('@endcandoany', '', $can[1]), $body);
-                        } else {
-                            $body = str_replace($tag, '', $body);
-                        }
+            // Add text before this token
+            $text = substr($body, $offset, $pos - $offset);
 
-                    }
+            if (!empty($stack)) {
+                $stack[count($stack) - 1]['content'] .= $text;
+            } else {
+                $output .= $text;
+            }
 
+            if (str_starts_with($token, '@candoany:')) { // Opening tag: @candoany:perm1|perm2
+
+                if (preg_match('/@candoany:([^\n]+)\R/', $token, $perm_match)) {
+                    $permissions = array_map(
+                        'trim',
+                        explode('|', $perm_match[1])
+                    );
+                } else {
+                    $permissions = [];
                 }
 
+                $stack[] = [
+                    'permissions' => $permissions,
+                    'content' => ''
+                ];
+
+            } else { // Closing tag: @endcandoany
+
+                $block = array_pop($stack);
+
+                $result = $this->userService->hasAnyPermissions($block['permissions'] ?? []) ? $block['content'] : '';
+
+                if (!empty($stack)) {
+                    $stack[count($stack) - 1]['content'] .= $result;
+                } else {
+                    $output .= $result;
+                }
             }
+
+            $offset = $pos + strlen($token);
+        }
+
+        // Append remaining content
+        $output .= substr($body, $offset);
+
+        // Check for unclosed tags
+        if (!empty($stack)) {
+            throw new UserServiceException('Unclosed @candoany template tag block detected');
+        }
+
+        return $output;
+
+    }
+
+    /**
+     * @param string $body
+     * @return string
+     * @throws UserServiceException
+     */
+    private function processCanDoAll(string $body): string
+    {
+
+        $stack = [];
+        $output = '';
+        $offset = 0;
+
+        preg_match_all(
+            '/@candoall:[^\n]+\R|@endcandoall/',
+            $body,
+            $matches,
+            PREG_OFFSET_CAPTURE
+        );
+
+        foreach ($matches[0] as $match) {
+
+            $token = $match[0];
+            $pos = (int) $match[1];
+
+            // Add text before this token
+            $text = substr($body, $offset, $pos - $offset);
+
+            if (!empty($stack)) {
+                $stack[count($stack) - 1]['content'] .= $text;
+            } else {
+                $output .= $text;
+            }
+
+            if (str_starts_with($token, '@candoall:')) { // Opening tag: @candoall:perm1|perm2
+
+                if (preg_match('/@candoall:([^\n]+)\R/', $token, $perm_match)) {
+                    $permissions = array_map(
+                        'trim',
+                        explode('|', $perm_match[1])
+                    );
+                } else {
+                    $permissions = [];
+                }
+
+                $stack[] = [
+                    'permissions' => $permissions,
+                    'content' => ''
+                ];
+
+            } else { // Closing tag: @endcandoall
+
+                $block = array_pop($stack);
+
+                $result = $this->userService->hasAllPermissions($block['permissions'] ?? []) ? $block['content'] : '';
+
+                if (!empty($stack)) {
+                    $stack[count($stack) - 1]['content'] .= $result;
+                } else {
+                    $output .= $result;
+                }
+            }
+
+            $offset = $pos + strlen($token);
+        }
+
+        // Append remaining content
+        $output .= substr($body, $offset);
+
+        // Check for unclosed tags
+        if (!empty($stack)) {
+            throw new UserServiceException('Unclosed @candoall template tag block detected');
+        }
+
+        return $output;
+
+    }
+
+    /**
+     * @param string $body
+     * @return string
+     * @throws UserServiceException
+     */
+    private function processCan(string $body): string
+    {
+
+        $stack = [];
+        $output = '';
+        $offset = 0;
+
+        preg_match_all(
+            '/@can:[^\n]+\R|@endcan/',
+            $body,
+            $matches,
+            PREG_OFFSET_CAPTURE
+        );
+
+        foreach ($matches[0] as $match) {
+
+            $token = (string) $match[0];
+            $pos = (int) $match[1];
+
+            // Text before this token
+            $text = substr($body, $offset, $pos - $offset);
+
+            if (!empty($stack)) {
+                $stack[count($stack) - 1]['content'] .= $text;
+            } else {
+                $output .= $text;
+            }
+
+            if (str_starts_with($token, '@can:')) { // Opening tag: @can:permission
+
+                $permission = null;
+
+                if (preg_match('/@can:([^\n]+)\R/', $token, $perm_match)) {
+                    $permission = trim($perm_match[1]);
+                }
+
+                $stack[] = [
+                    'permission' => $permission,
+                    'content' => ''
+                ];
+
+            } else { // Closing tag: @endcan
+
+                $block = array_pop($stack);
+
+                $has_permission = isset($block['permission']) && $this->userService->hasPermission($block['permission']);
+
+                $result = $has_permission ? $block['content'] : '';
+
+                if (!empty($stack)) {
+                    $stack[count($stack) - 1]['content'] .= $result;
+                } else {
+                    $output .= $result;
+                }
+            }
+
+            $offset = $pos + strlen($token);
 
         }
 
-        // @candoall
+        // Append remaining content
+        $output .= substr($body, $offset);
 
-        preg_match_all("/@candoall:(.*?)@endcandoall/s", $body, $tags);
-
-        if (isset($tags[0]) && is_array($tags[0])) { // If a tag was found
-
-            foreach ($tags[0] as $tag) { // $tag = Entire block
-
-                $use = explode(':', $tag, 2);
-
-                if (isset($use[1])) { // If valid @can syntax
-
-                    $can = explode(PHP_EOL, $use[1], 2);
-
-                    if (isset($can[1])) {
-
-                        if ($this->userService->hasAllPermissions(explode('|', $can[0]))) {
-                            $body = str_replace($tag, str_replace('@endcandoall', '', $can[1]), $body);
-                        } else {
-                            $body = str_replace($tag, '', $body);
-                        }
-
-                    }
-
-                }
-
-            }
-
+        // Check for unclosed tags
+        if (!empty($stack)) {
+            throw new UserServiceException('Unclosed @can template tag block detected');
         }
 
-        // @can
-
-        preg_match_all("/@can:(.*?)@endcan/s", $body, $tags);
-
-        if (isset($tags[0]) && is_array($tags[0])) { // If a tag was found
-
-            foreach ($tags[0] as $tag) { // $tag = Entire block
-
-                $use = explode(':', $tag, 2);
-
-                if (isset($use[1])) { // If valid @can syntax
-
-                    $can = explode(PHP_EOL, $use[1], 2);
-
-                    if (isset($can[1])) {
-
-                        if ($this->userService->hasPermission($can[0])) {
-                            $body = str_replace($tag, str_replace('@endcan', '', $can[1]), $body);
-                        } else {
-                            $body = str_replace($tag, '', $body);
-                        }
-
-                    }
-
-                }
-
-            }
-
-        }
-
-        return $body;
-
+        return $output;
     }
 
 }

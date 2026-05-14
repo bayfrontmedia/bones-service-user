@@ -24,3 +24,16 @@ For example:
 <p>Content only available if user has users:read permissions.</p>
 @endcan
 ```
+
+Template tags can be nested within each other. For example:
+
+```html
+<p>Content always visible</p>
+
+@candoall:users:read|users:update
+<p>Content only visible if user has users:read and users:update permissions.</p>
+@candoall:users:create|users:delete
+<p>Content only visible if user has users:read, users:update, users:create and users:delete permissions.</p>
+@endcandoall
+@endcandoall
+```
