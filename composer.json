@@ -27,11 +27,12 @@
     "preferred-install": "dist"
   },
   "require": {
-    "php": ">=8.4",
+    "php": "^8.4",
     "bayfrontmedia/bones": "dev-v6-dev as 6.0",
     "bayfrontmedia/encryptor": "^2.0",
     "bayfrontmedia/php-array-helpers": "^2.2",
     "bayfrontmedia/php-cookies": "^2.1",
+    "bayfrontmedia/route-it": "dev-v4-dev as 4.0",
     "bayfrontmedia/session-manager": "^3.1",
     "bayfrontmedia/simple-pdo": "dev-v6-dev as 6.0"
   },
@@ -44,6 +45,13 @@
     {
       "type": "path",
       "url": "/Users/john/Documents/dev/github/bayfrontmedia/bones",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "/Users/john/Documents/dev/github/bayfrontmedia/route-it",
       "options": {
         "symlink": true
       }
