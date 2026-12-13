@@ -20,6 +20,7 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
 
     /**
      * @inheritDoc
+     * @return array<FilterSubscription>
      */
     public function getSubscriptions(): array
     {
@@ -63,12 +64,14 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
         $output = '';
         $offset = 0;
 
-        preg_match_all(
-            '/@candoany:[^\n]+\R|@endcandoany/',
+        if (preg_match_all(
+            '/@candoany:[^\n]++\R|@endcandoany/',
             $body,
             $matches,
             PREG_OFFSET_CAPTURE
-        );
+        ) === false) {
+            throw new UserServiceException('Unable to parse @candoany template tags: ' . preg_last_error_msg());
+        }
 
         foreach ($matches[0] as $match) {
 
@@ -86,7 +89,7 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
 
             if (str_starts_with($token, '@candoany:')) { // Opening tag: @candoany:perm1|perm2
 
-                if (preg_match('/@candoany:([^\n]+)\R/', $token, $perm_match)) {
+                if (preg_match('/@candoany:([^\n]++)\R/', $token, $perm_match)) {
                     $permissions = array_map(
                         'trim',
                         explode('|', $perm_match[1])
@@ -104,7 +107,12 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
 
                 $block = array_pop($stack);
 
-                $result = $this->userService->hasAnyPermissions($block['permissions'] ?? []) ? $block['content'] : '';
+                if ($block === null) { // Closing tag without an opening tag
+                    $offset = $pos + strlen($token);
+                    continue;
+                }
+
+                $result = $this->userService->hasAnyPermissions($block['permissions']) ? $block['content'] : '';
 
                 if (!empty($stack)) {
                     $stack[count($stack) - 1]['content'] .= $result;
@@ -140,12 +148,14 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
         $output = '';
         $offset = 0;
 
-        preg_match_all(
-            '/@candoall:[^\n]+\R|@endcandoall/',
+        if (preg_match_all(
+            '/@candoall:[^\n]++\R|@endcandoall/',
             $body,
             $matches,
             PREG_OFFSET_CAPTURE
-        );
+        ) === false) {
+            throw new UserServiceException('Unable to parse @candoall template tags: ' . preg_last_error_msg());
+        }
 
         foreach ($matches[0] as $match) {
 
@@ -163,7 +173,7 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
 
             if (str_starts_with($token, '@candoall:')) { // Opening tag: @candoall:perm1|perm2
 
-                if (preg_match('/@candoall:([^\n]+)\R/', $token, $perm_match)) {
+                if (preg_match('/@candoall:([^\n]++)\R/', $token, $perm_match)) {
                     $permissions = array_map(
                         'trim',
                         explode('|', $perm_match[1])
@@ -181,7 +191,12 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
 
                 $block = array_pop($stack);
 
-                $result = $this->userService->hasAllPermissions($block['permissions'] ?? []) ? $block['content'] : '';
+                if ($block === null) { // Closing tag without an opening tag
+                    $offset = $pos + strlen($token);
+                    continue;
+                }
+
+                $result = $this->userService->hasAllPermissions($block['permissions']) ? $block['content'] : '';
 
                 if (!empty($stack)) {
                     $stack[count($stack) - 1]['content'] .= $result;
@@ -217,12 +232,14 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
         $output = '';
         $offset = 0;
 
-        preg_match_all(
-            '/@can:[^\n]+\R|@endcan/',
+        if (preg_match_all(
+            '/@can:[^\n]++\R|@endcan/',
             $body,
             $matches,
             PREG_OFFSET_CAPTURE
-        );
+        ) === false) {
+            throw new UserServiceException('Unable to parse @can template tags: ' . preg_last_error_msg());
+        }
 
         foreach ($matches[0] as $match) {
 
@@ -242,7 +259,7 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
 
                 $permission = null;
 
-                if (preg_match('/@can:([^\n]+)\R/', $token, $perm_match)) {
+                if (preg_match('/@can:([^\n]++)\R/', $token, $perm_match)) {
                     $permission = trim($perm_match[1]);
                 }
 
@@ -255,7 +272,12 @@ class UserServiceFilters extends FilterSubscriber implements FilterSubscriberInt
 
                 $block = array_pop($stack);
 
-                $has_permission = isset($block['permission']) && $this->userService->hasPermission($block['permission']);
+                if ($block === null) { // Closing tag without an opening tag
+                    $offset = $pos + strlen($token);
+                    continue;
+                }
+
+                $has_permission = $block['permission'] !== null && $this->userService->hasPermission($block['permission']);
 
                 $result = $has_permission ? $block['content'] : '';
 

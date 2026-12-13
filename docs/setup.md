@@ -40,8 +40,14 @@ The `UserService` requires the following in its constructor:
 
 - [EventService](https://github.com/bayfrontmedia/bones/blob/master/docs/services/events.md)
 - [FilterService](https://github.com/bayfrontmedia/bones/blob/master/docs/services/filters.md)
+- [Encryptor](https://github.com/bayfrontmedia/encryptor)
 - [Session](https://github.com/bayfrontmedia/session-manager)
 - Configuration array (see above)
+
+Bones adds the `Encryptor` to the container when the app starts, so it does not need to be passed to `make` manually.
+
+The constructor throws a `Bayfront\BonesService\User\Exceptions\UserServiceException` if the
+[events](events.md) or [filters](filters.md) are unable to be added.
 
 ```php
 // Example Session configuration
