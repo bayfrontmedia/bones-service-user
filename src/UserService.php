@@ -369,7 +369,17 @@ class UserService extends Service
      */
     public function hasPermission(string $permission): bool
     {
-        return Arr::hasAnyValues($this->getPermissions(), [$permission]);
+
+        // Compared as strings, consistent with hasAnyPermissions and hasAllPermissions
+
+        foreach ($this->getPermissions() as $user_permission) {
+            if (is_scalar($user_permission) && (string)$user_permission === $permission) {
+                return true;
+            }
+        }
+
+        return false;
+
     }
 
     /**
