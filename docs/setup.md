@@ -44,6 +44,11 @@ The `UserService` requires the following in its constructor:
 - [Session](https://github.com/bayfrontmedia/session-manager)
 - Configuration array (see above)
 
+Bones adds the `Encryptor` to the container when the app starts, so it does not need to be passed to `make` manually.
+
+The constructor throws a `Bayfront\BonesService\User\Exceptions\UserServiceException` if the
+[events](events.md) or [filters](filters.md) are unable to be added.
+
 ```php
 // Example Session configuration
 $handler = new LocalHandler(App::storagePath('/app/sessions'));

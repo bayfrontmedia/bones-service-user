@@ -1,4 +1,6 @@
-<?php /** @noinspection PhpUnused */
+<?php /** @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection */
+
+/** @noinspection PhpUnused */
 
 namespace Bayfront\BonesService\User;
 
@@ -23,14 +25,25 @@ class UserService extends Service
     public FilterService $filters;
     public Encryptor $encryptor;
     public Session $session;
+
+    /**
+     * @var array<string, mixed>
+     */
     public array $config;
+
+    /**
+     * Has a refresh been attempted since the last login/logout?
+     *
+     * @var bool
+     */
+    private bool $refresh_attempted = false;
 
     /**
      * @param EventService $events
      * @param FilterService $filters
      * @param Encryptor $encryptor
      * @param Session $session
-     * @param array $config
+     * @param array<string, mixed> $config
      * @throws UserServiceException
      */
     public function __construct(EventService $events, FilterService $filters, Encryptor $encryptor, Session $session, array $config)
@@ -48,7 +61,7 @@ class UserService extends Service
         try {
             $events->addSubscriptions(new UserServiceEvents($this));
         } catch (ServiceException $e) {
-            throw new UserServiceException('Unable to start UserService: ' . $e->getMessage(), $e->getCode(), $e->getPrevious());
+            throw new UserServiceException('Unable to start UserService: ' . $e->getMessage(), $e->getCode(), $e);
         }
 
         // Enqueue filters
@@ -56,7 +69,7 @@ class UserService extends Service
         try {
             $this->filters->addSubscriptions(new UserServiceFilters($this));
         } catch (ServiceException $e) {
-            throw new UserServiceException('Unable to start UserService: ' . $e->getMessage(), $e->getCode(), $e->getPrevious());
+            throw new UserServiceException('Unable to start UserService: ' . $e->getMessage(), $e->getCode(), $e);
         }
 
     }
@@ -74,8 +87,46 @@ class UserService extends Service
     }
 
     /**
+     * Get user configuration value in dot notation as a string.
+     *
+     * getConfig() returns mixed, which PHPStan level 9 does not allow to be cast
+     * or passed to a string parameter without first checking its type.
+     * This also ensures an invalid config value (e.g. an array) falls back to the default
+     * rather than causing a warning or TypeError.
+     *
+     * @param string $key (Key to return in dot notation)
+     * @param string $default (Default value to return if not existing or not a string)
+     * @return string
+     */
+    private function getConfigString(string $key, string $default): string
+    {
+        $value = $this->getConfig($key, $default);
+        return is_string($value) ? $value : $default;
+    }
+
+    /**
+     * Get user configuration value in dot notation as an integer.
+     *
+     * getConfig() returns mixed, which PHPStan level 9 does not allow to be cast
+     * or passed to an int parameter without first checking its type.
+     * This also ensures an invalid config value (e.g. a non-numeric string) falls back to the default
+     * rather than causing a TypeError or being silently cast to 0.
+     *
+     * @param string $key (Key to return in dot notation)
+     * @param int $default (Default value to return if not existing or not numeric)
+     * @return int
+     * @noinspection PhpSameParameterValueInspection
+     */
+    private function getConfigInt(string $key, int $default): int
+    {
+        $value = $this->getConfig($key, $default);
+        return is_numeric($value) ? (int)$value : $default;
+    }
+
+    /**
      * Login user.
      *
+     * - Regenerate session ID
      * - Set user data to session
      * - Create refresh cookie if refresh token exists
      * - Do user.login event
@@ -91,6 +142,25 @@ class UserService extends Service
     public function login(string $user_id, string $access_token = '', int $expiration = 0, string $refresh_token = '', bool $remember = false): void
     {
 
+        $cookie_value = $refresh_token;
+
+        if ($refresh_token !== '' && $remember === true
+            && $this->getConfig('refresh_cookie.encrypt', true) === true) {
+
+            // Encrypt before the session is set so a failure does not leave a partial login
+
+            try {
+                $cookie_value = $this->encryptor->encryptString($refresh_token);
+            } catch (EncryptException $e) {
+                throw new UserServiceException('Unable to encrypt refresh token: ' . $e->getMessage(), 0, $e);
+            }
+
+        }
+
+        // Prevent session fixation
+
+        $this->session->regenerate(true);
+
         $this->session->set('user', [
             'id' => $user_id,
             'access_token' => [
@@ -100,20 +170,10 @@ class UserService extends Service
             'refresh_token' => $refresh_token
         ]);
 
+        $this->refresh_attempted = false;
+
         if ($refresh_token !== '' && $remember === true) {
-
-            if ($this->getConfig('refresh_cookie.encrypt', true) === true) {
-
-                try {
-                    $refresh_token = $this->encryptor->encryptString($refresh_token);
-                } catch (EncryptException $e) {
-                    throw new UserServiceException('Unable to encrypt refresh token: ' . $e->getMessage());
-                }
-
-            }
-
-            Cookie::set($this->getConfig('refresh_cookie.name', 'user_refresh'), $refresh_token, $this->getConfig('refresh_cookie.duration', 10080), $this->getConfig('refresh_cookie.path', '/'), $this->getConfig('refresh_cookie.domain', ''));
-
+            Cookie::set($this->getConfigString('refresh_cookie.name', 'user_refresh'), $cookie_value, $this->getConfigInt('refresh_cookie.duration', 10080), $this->getConfigString('refresh_cookie.path', '/'), $this->getConfigString('refresh_cookie.domain', ''));
         }
 
         $this->events->doEvent('user.login', $user_id, $expiration);
@@ -134,8 +194,9 @@ class UserService extends Service
     {
 
         $id = $this->getId();
-        Cookie::forget($this->getConfig('refresh_cookie.name', 'user_refresh'), $this->getConfig('refresh_cookie.path', '/'), $this->getConfig('refresh_cookie.domain', ''));
+        Cookie::forget($this->getConfigString('refresh_cookie.name', 'user_refresh'), $this->getConfigString('refresh_cookie.path', '/'), $this->getConfigString('refresh_cookie.domain', ''));
         $this->session->startNew();
+        $this->refresh_attempted = false;
 
         if ($do_event === true) {
             $this->events->doEvent('user.logout', $id);
@@ -170,6 +231,7 @@ class UserService extends Service
      * Checks for user ID and expiration.
      *
      * If not, will trigger the user.refresh event once and reattempt.
+     * The user.refresh event is not triggered again until the user is logged in or out.
      *
      * @return bool
      */
@@ -182,6 +244,11 @@ class UserService extends Service
 
         // Refresh once if needed
 
+        if ($this->refresh_attempted === true) {
+            return false;
+        }
+
+        $this->refresh_attempted = true; // Set before refreshing to prevent recursion from user.refresh subscribers
         $this->refresh();
 
         return $this->sessionIsValid();
@@ -189,7 +256,7 @@ class UserService extends Service
     }
 
     /**
-     * Trigger the user.refresh event if a refresh cookie is found
+     * Trigger the user.refresh event if a refresh token is found
      * in the current session or in a refresh cookie.
      *
      * @return void
@@ -208,9 +275,9 @@ class UserService extends Service
 
         // Get refresh token from cookie, if existing
 
-        $refresh_token = Cookie::get($this->getConfig('refresh_cookie.name', 'user_refresh'));
+        $refresh_token = Cookie::get($this->getConfigString('refresh_cookie.name', 'user_refresh'));
 
-        if (!is_string($refresh_token)) {
+        if (!is_string($refresh_token) || $refresh_token === '') {
             return;
         }
 
@@ -244,7 +311,8 @@ class UserService extends Service
      */
     public function getId(): ?string
     {
-        return $this->session->get('user.id');
+        $id = $this->session->get('user.id');
+        return is_string($id) ? $id : null;
     }
 
     /**
@@ -254,7 +322,8 @@ class UserService extends Service
      */
     public function getAccessTokenValue(): string
     {
-        return $this->session->get('user.access_token.value', '');
+        $value = $this->session->get('user.access_token.value', '');
+        return is_string($value) ? $value : '';
     }
 
     /**
@@ -264,13 +333,14 @@ class UserService extends Service
      */
     public function getAccessTokenExpiration(): int
     {
-        return $this->session->get('user.access_token.expiration', 0);
+        $expiration = $this->session->get('user.access_token.expiration', 0);
+        return is_int($expiration) ? $expiration : 0;
     }
 
     /**
      * Set user permissions.
      *
-     * @param array $permissions
+     * @param array<string> $permissions
      * @return void
      */
     public function setPermissions(array $permissions): void
@@ -283,11 +353,12 @@ class UserService extends Service
     /**
      * Get user permissions.
      *
-     * @return array
+     * @return array<mixed>
      */
     public function getPermissions(): array
     {
-        return $this->session->get('user.permissions', []);
+        $permissions = $this->session->get('user.permissions', []);
+        return is_array($permissions) ? $permissions : [];
     }
 
     /**
@@ -298,13 +369,13 @@ class UserService extends Service
      */
     public function hasPermission(string $permission): bool
     {
-        return in_array($permission, $this->getPermissions());
+        return Arr::hasAnyValues($this->getPermissions(), [$permission]);
     }
 
     /**
      * Does user have any permissions?
      *
-     * @param array $permissions
+     * @param array<string> $permissions
      * @return bool
      */
     public function hasAnyPermissions(array $permissions): bool
@@ -315,7 +386,7 @@ class UserService extends Service
     /**
      * Does user have all permissions?
      *
-     * @param array $permissions
+     * @param array<string> $permissions
      * @return bool
      */
     public function hasAllPermissions(array $permissions): bool

@@ -7,6 +7,10 @@ This service subscribes to the following [filters](https://github.com/bayfrontme
 The above-mentioned template tags allow content to be included in template files based on user permissions.
 The `@candoany` and `@candoall` tags allow for multiple permissions to be listed, separated by a pipe (`|`).
 
+Each opening tag must be on its own line, followed by a line break.
+A `Bayfront\BonesService\User\Exceptions\UserServiceException` is thrown if an opening tag is not closed,
+or if the template tags are unable to be parsed.
+
 For example:
 
 ```html

@@ -32,11 +32,24 @@
     "bayfrontmedia/encryptor": "^2.1",
     "bayfrontmedia/php-array-helpers": "^2.3",
     "bayfrontmedia/php-cookies": "^2.2",
-    "bayfrontmedia/session-manager": "^3.2"
+    "bayfrontmedia/session-manager": "^3.2.1"
   },
   "autoload": {
     "psr-4": {
       "Bayfront\\BonesService\\User\\": "src/"
     }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Bayfront\\BonesService\\User\\Tests\\": "tests/"
+    }
+  },
+  "require-dev": {
+    "phpstan/phpstan": "^2.0",
+    "phpunit/phpunit": "^9.6"
+  },
+  "scripts": {
+    "analyse": "phpstan analyse",
+    "test": "phpunit"
   }
 }

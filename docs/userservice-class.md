@@ -8,6 +8,7 @@ The `UserService` class contains the following:
 - [Session](https://github.com/bayfrontmedia/session-manager) as `$this->session`
 
 The [events](events.md) and [filters](filters.md) are added in its constructor.
+The constructor throws a `Bayfront\BonesService\User\Exceptions\UserServiceException` if they are unable to be added.
 
 Methods include:
 
@@ -50,6 +51,7 @@ Get user configuration value in dot notation.
 
 Login user.
 
+- Regenerate session ID
 - Set user data to session
 - Create refresh cookie if refresh token exists
 - Do `user.login` event
@@ -58,7 +60,7 @@ Login user.
 
 - `$user_id` (string)
 - `$access_token = ''` (string)
-- `$expiration = 0` (int)
+- `$expiration = 0` (int): Expiration timestamp. 0 to not expire
 - `$refresh_token = ''` (string)
 - `$remember = false` (bool): If true, refresh cookie will be saved
 
@@ -82,7 +84,7 @@ Logout user.
 
 **Parameters**
 
-- `$do_event = true` (bool)
+- `$do_event = true` (bool): Do `user.logout` event?
 
 **Returns**
 
@@ -97,6 +99,7 @@ Is user logged in?
 Checks for user ID and expiration.
 
 If not, will trigger the `user.refresh` event once and reattempt.
+The `user.refresh` event is not triggered again until the user is logged in or out.
 
 **Parameters**
 
@@ -110,7 +113,7 @@ If not, will trigger the `user.refresh` event once and reattempt.
 
 **Description**
 
-Trigger the `user.refresh` event if a refresh cookie is found in the current session or in a refresh cookie.
+Trigger the `user.refresh` event if a refresh token is found in the current session or in a refresh cookie.
 
 **Parameters**
 
@@ -180,7 +183,7 @@ Set user permissions.
 
 **Description**
 
-Get user permissions
+Get user permissions.
 
 **Parameters**
 
@@ -217,7 +220,7 @@ Does user have any permissions?
 **Returns**
 
 - (bool)
-- 
+
 ## hasAllPermissions
 
 **Description**
