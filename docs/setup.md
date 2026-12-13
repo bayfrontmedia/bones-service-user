@@ -40,6 +40,7 @@ The `UserService` requires the following in its constructor:
 
 - [EventService](https://github.com/bayfrontmedia/bones/blob/master/docs/services/events.md)
 - [FilterService](https://github.com/bayfrontmedia/bones/blob/master/docs/services/filters.md)
+- [Encryptor](https://github.com/bayfrontmedia/encryptor)
 - [Session](https://github.com/bayfrontmedia/session-manager)
 - Configuration array (see above)
 

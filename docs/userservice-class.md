@@ -4,6 +4,7 @@ The `UserService` class contains the following:
 
 - [EventService](https://github.com/bayfrontmedia/bones/blob/master/docs/services/events.md) as `$this->events`
 - [FilterService](https://github.com/bayfrontmedia/bones/blob/master/docs/services/filters.md) as `$this->filters`
+- [Encryptor](https://github.com/bayfrontmedia/encryptor) as `$this->encryptor`
 - [Session](https://github.com/bayfrontmedia/session-manager) as `$this->session`
 
 The [events](events.md) and [filters](filters.md) are added in its constructor.

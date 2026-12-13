@@ -6,7 +6,6 @@ use Bayfront\ArrayHelpers\Arr;
 use Bayfront\Bones\Abstracts\Service;
 use Bayfront\Bones\Application\Services\Events\EventService;
 use Bayfront\Bones\Application\Services\Filters\FilterService;
-use Bayfront\Bones\Application\Utilities\App;
 use Bayfront\Bones\Exceptions\ServiceException;
 use Bayfront\BonesService\User\Events\UserServiceEvents;
 use Bayfront\BonesService\User\Exceptions\UserServiceException;
@@ -15,7 +14,6 @@ use Bayfront\Cookies\Cookie;
 use Bayfront\Encryptor\DecryptException;
 use Bayfront\Encryptor\EncryptException;
 use Bayfront\Encryptor\Encryptor;
-use Bayfront\Encryptor\InvalidCipherException;
 use Bayfront\SessionManager\Session;
 
 class UserService extends Service
@@ -23,21 +21,24 @@ class UserService extends Service
 
     public EventService $events;
     public FilterService $filters;
+    public Encryptor $encryptor;
     public Session $session;
     public array $config;
 
     /**
      * @param EventService $events
      * @param FilterService $filters
+     * @param Encryptor $encryptor
      * @param Session $session
      * @param array $config
      * @throws UserServiceException
      */
-    public function __construct(EventService $events, FilterService $filters, Session $session, array $config)
+    public function __construct(EventService $events, FilterService $filters, Encryptor $encryptor, Session $session, array $config)
     {
 
         $this->events = $events;
         $this->filters = $filters;
+        $this->encryptor = $encryptor;
         $this->session = $session;
         $this->config = $config;
         parent::__construct($events);
@@ -104,9 +105,8 @@ class UserService extends Service
             if ($this->getConfig('refresh_cookie.encrypt', true) === true) {
 
                 try {
-                    $encryptor = new Encryptor(App::getEnv('APP_KEY', ''));
-                    $refresh_token = $encryptor->encryptString($refresh_token);
-                } catch (InvalidCipherException|EncryptException $e) {
+                    $refresh_token = $this->encryptor->encryptString($refresh_token);
+                } catch (EncryptException $e) {
                     throw new UserServiceException('Unable to encrypt refresh token: ' . $e->getMessage());
                 }
 
@@ -219,9 +219,8 @@ class UserService extends Service
         if ($this->getConfig('refresh_cookie.encrypt', true) === true) {
 
             try {
-                $encryptor = new Encryptor(App::getEnv('APP_KEY', ''));
-                $refresh_token = $encryptor->decryptString($refresh_token);
-            } catch (InvalidCipherException|DecryptException) {
+                $refresh_token = $this->encryptor->decryptString($refresh_token);
+            } catch (DecryptException) {
 
                 /*
                  * May wish to throw UserServiceException, as is done in the login method.
